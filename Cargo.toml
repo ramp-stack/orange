@@ -16,6 +16,13 @@ maverick_os = {path = "../maverick_os"}
 prism2 = {path = "../prism"}
 ramp2 = {path = "../ramp"}
 ramp-winit = {path = "../winit"}
+wgpu_prism = {path = "../wgpu_prism"}
+
+[patch."https://github.com/ramp-stack/chk"]
+chk = {path = "../chk"}
+
+[patch."https://github.com/ramp-stack/pelican_ui"]
+pelican_ui = {path = "../pelican_ui"}
 
 [lib]
 name="main"

@@ -30,7 +30,7 @@ impl App for Orange {
             },
             |ctx, name| {
                 chk::profiles::Profile::from_name(ctx, name);
-                chk::Action::message(name)
+                chk::Action::message(&chk::ContactInvitations::default(), name)
             },
         ))
     }
