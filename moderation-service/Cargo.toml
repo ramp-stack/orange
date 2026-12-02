@@ -1,0 +1,12 @@
+[package]
+name = "orange-moderation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+air = "4.0.1"
+moderation = {path = "../../moderation", features = ["server"]}
+tokio = {version = "1", features = ["rt-multi-thread", "macros"]}

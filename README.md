@@ -122,6 +122,95 @@ Update the Orange checkout and use its committed lockfile on other machines. The
 requirements prevent selecting the old sys 9.0.4 source build; no local backend checkout,
 FFmpeg fork, or separate FFmpeg update command is required.
 
+## Content checks and moderation
+
+CHK provides the reporting and appeal pages, selected-message evidence handling,
+and optional on-device media filtering. The separate `moderation` crate owns the
+shared contracts, model assets, server and reusable deployment tools. Orange configures its
+app name, moderation authority, stable protocol identifiers, and local cache
+namespace in `src/lib.rs` and `src/moderation_contracts.rs`. Its terms and service
+deployment configuration remain app-specific. Other CHK apps can opt in with
+their own scope and moderator without inheriting Orange's terms or bans.
+
+Content classification does not delay or reject sending a message. Text and
+attachments enter the normal send path immediately; delivery still depends on
+the network and the conversation's permissions. Confirmed messaging bans still
+prevent sending. Received-media checks run separately on-device; ordinary
+conversation content is not sent to a moderation service. GIFs are downloaded from their existing source for
+local checking, including GIFs from GIPHY. Received photos, stickers, GIFs, and videos are also checked
+on-device. Still images use a blurred preview while checking. Animations and
+videos progressively display frames inside the verified portion of the exact
+source being scanned, holding the last verified frame if playback catches up.
+There is no “Loading…” label. A flagged frame stops the preview; only positive
+sexual-imagery or graphic-violence/gore flags require permission to view. Ordinary screenshots and other
+unflagged media display normally. Download or decoding failures are not treated
+as evidence of sensitive content. Successful media checks are saved in the
+device's local cache and reused across launches and chats for
+identical media. Concurrent requests for the same content share one check.
+Only a content fingerprint and verdict are stored; images and results are not
+uploaded or shared with other group members. Each device performs its own first
+check. Changing the models or the explicit detection-policy revision invalidates
+saved results; unrelated code and dependency updates do not. Failed checks are
+not saved. Viewing choices remain session-only. A video's poster result never
+stands in for its full clip, which has a separate content fingerprint.
+
+On iOS and macOS, Orange uses converted Core ML versions of the same classifiers,
+through Maverick's generic native-model interface. Core ML may use the CPU, GPU,
+or Neural Engine as supported by the model and device. Models prepare on a worker
+when moderation is initialized; compiled models are cached between launches.
+Other platforms, or a failed native-model load, use the bundled Tract CPU models.
+The model scores and thresholds retain the same meaning across both backends.
+All distinct animation frames are checked using the same decoder and timestamps
+as playback; identical resized frame inputs reuse their result within the scan.
+Progressive previews contain no audio and cannot open unrestricted playback
+until checking completes. An interrupted scan holds its last verified frame and
+does not save a successful verdict. Cache lookups for visible media run independently
+of the scan queue, so an already-checked picture does not wait behind a new GIF.
+
+The local classifiers screen for sexual imagery and graphic violence/gore.
+They can miss harmful content or flag harmless
+content, and do not reliably detect every violent action, including non-graphic
+fights. They do not understand every language or context, classify audio, or read
+text within images. See [the model notice](../moderation/moderation/model-NOTICE.txt) for provenance,
+licenses, resource limits, and accuracy limitations. A copy of that notice is
+embedded in the app's resources.
+
+Reports are explicit private submissions containing the two AirNames, the
+reason the user selects, and optional additional details. Reporting a message
+includes exactly that message or media, shown for review before submission;
+reporting a profile includes no conversation content. The app limits attached
+media to 8 MiB and copies its bytes into the report; it
+never gives the moderation service a conversation channel, membership list,
+media channel, or URL to fetch. Appeals contain the user's explanation, without
+message attachments.
+
+The [moderation service](moderation-service/README.md) receives reports over AIR
+and screens only their submitted evidence using a classifier on the service
+host. That independently deployed classifier still screens for sexual imagery
+and abusive language; the new on-device gore detector does not change the live
+service. Reports of any category remain available for manual review. The service
+does not receive or screen ordinary conversations. It emails the case,
+selected text, and review summary to `ella@orange.me` using Amazon SES. Submitted
+media remains on the service host for authorized manual review. Classifier flags
+are review aids, not ban decisions or proof of the reported sender's authorship.
+The moderator reviews the case and explicitly queues a ban or unban. See the
+service guide for the exact operator commands.
+
+Start and verify that service before setting `ORANGE_MODERATOR_AIRNAME` in the
+app's build environment. Use the service's public AirName, never its private key
+or SMTP credentials. This value can be exported before Cargo runs or added to
+the local `.cargo/config.toml` `[env]` table. Rebuild after changing it.
+
+Without a moderator configured, local filtering still runs, but reporting says
+the service is unavailable and no ban list is enforced. With a moderator
+configured, the app loads its signed registry in the background and permits sends
+unless it has a confirmed ban for the current AirName.
+Confirmed bans make conversations read-only. Messages and conversation alerts show
+“You have been banned” with a “View details” button to the reason and appeal action.
+Other app features stay available. Offline clients retain their last confirmed
+decision. Old or modified clients can bypass app-level restrictions; this is not
+a transport-level ban.
+
 ## TestFlight
 
 ```sh
