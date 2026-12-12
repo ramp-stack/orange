@@ -1,43 +1,19 @@
+use air::Id;
 use chk::{App, Assets, RootInfo, ChkTheme, Context,
     Color, Theme, Invitations};
 use ramp::prism::air::Name;
 
-use chk::moderation::contracts as moderation_protocol;
-mod moderation_contracts;
-
 ramp::run!(chk::Application<Orange>);
 
 #[derive(Clone, Debug)]
-pub struct Orange {
-    invitations: Invitations<Name>,
-}
+pub struct Orange;
 
 impl App for Orange {
     type DesignSystem = chk::PelicanUi;
     type Invitation = Name;
 
     fn name() -> String {"Orange".into()}
-
-    fn new(_ctx: &mut Context) -> Self {
-        Self {invitations: Invitations::new(
-            |name| format!("https://orange.me/invite.html?name={name}"),
-            |input| {
-                let name = ["https://orange.me/invite.html?name=", "https://www.orange.me/invite.html?name=",
-                    "orange-contact://contact/"].iter().find_map(|prefix| input.strip_prefix(prefix))?;
-                if name.len() != 66 || !name.bytes().all(|c| c.is_ascii_hexdigit()) {return None;}
-                let parsed: Name = name.parse().ok()?;
-                (parsed.to_string() == name).then_some(parsed)
-            },
-            |ctx, name| {
-                chk::profiles::Profile::from_name(ctx, name);
-                chk::Action::message(&chk::ContactInvitations::default(), name)
-            },
-        )}
-    }
-
-    fn assets(&self) -> Assets {
-        Assets::new(vec![include_dir::include_dir!("$CARGO_MANIFEST_DIR/resources")])
-    }
+    fn new(_: &mut Context) -> Self {Orange}
 
     fn terms(&self) -> Option<Vec<(String, String)>> {
         Some(vec![
@@ -72,16 +48,35 @@ impl App for Orange {
         ])
     }
 
-    fn messaging(&self, ctx: &mut Context) -> Option<std::rc::Rc<dyn chk::MessagingPolicy>> {
+    fn moderation() -> Option<chk::ModerationConfig> {
         let authority = option_env!("ORANGE_MODERATOR_AIRNAME").and_then(|name| name.parse().ok());
+        Some(chk::ModerationConfig::new(
+            Id::hash("Orange.Moderation"), Orange::name(), authority, "ella@orange.me",
+        ))
+    }
+
+    fn messaging(&self, ctx: &mut Context) -> Option<std::rc::Rc<dyn chk::MessagingPolicy>> {
         let filter = chk::moderation::filtering::LocalFilter::new(&ctx.hardware, "orange.media-review.v1");
-        Some(std::rc::Rc::new(chk::Moderation::<moderation_contracts::OrangeModerationScope>::new(
-            ctx, chk::ModerationConfig::new(Self::name(), authority),
-        ).with_filter(filter)))
+        Some(std::rc::Rc::new(chk::Moderation::new(
+            ctx, Orange::moderation()?, Some(filter),
+        )))
     }
 
     fn invitations(&self, _ctx: &mut Context) -> Option<Invitations<Name>> {
-        Some(self.invitations.clone())
+        Some(Invitations::new(
+            |name| format!("https://orange.me/invite.html?name={name}"),
+            |input| {
+                let name = ["https://orange.me/invite.html?name=", "https://www.orange.me/invite.html?name=",
+                    "orange-contact://contact/"].iter().find_map(|prefix| input.strip_prefix(prefix))?;
+                if name.len() != 66 || !name.bytes().all(|c| c.is_ascii_hexdigit()) {return None;}
+                let parsed: Name = name.parse().ok()?;
+                (parsed.to_string() == name).then_some(parsed)
+            },
+            |ctx, name| {
+                chk::profiles::Profile::from_name(ctx, name);
+                chk::Action::message(&chk::ContactInvitations::default(), name)
+            },
+        ))
     }
 
     fn roots(&self, ctx: &mut Context, theme: &Theme,
@@ -90,9 +85,13 @@ impl App for Orange {
         vec![
             RootInfo::messages(ctx, theme, invitations),
             RootInfo::contacts(ctx, theme, invitations),
-            RootInfo::profile(ctx, theme, invitations),
+            RootInfo::profile(ctx, theme, invitations, chk::ProfileMode::Multiple),
         ]
     }
 
-    fn theme(&self) -> ChkTheme {ChkTheme::Dark(Color::from_hex("#eb343a", 255))}
+    fn theme(&self) -> Theme {
+        let config = ChkTheme::Dark(Color::from_hex("#eb343a", 255));
+        let assets = Assets::new(vec![include_dir::include_dir!("$CARGO_MANIFEST_DIR/resources")]);
+        config.build::<Self::DesignSystem>(assets)
+    }
 }

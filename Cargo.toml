@@ -13,6 +13,7 @@ air = "4.0.1"
 
 # Local branches expose app links through the hardware abstraction.
 [patch.crates-io]
+air_server = {path = "../air_server"}
 maverick_os = {path = "../maverick_os"}
 prism2 = {path = "../prism"}
 ramp2 = {path = "../ramp"}
@@ -93,7 +94,7 @@ minimum_os = "17.0"
 info_plist = "ios/Info.plist"
 entitlements = "ios/Orange.entitlements"
 resources = ["ios/OrangeLaunchScreen.storyboard", "ios/OrangeLaunchWordmark.png"]
-build_number = "36"
+build_number = "41"
 
 [package.metadata.piston.notifications]
 enabled = true
@@ -120,5 +121,5 @@ identity = "023c8a09189d12e0755e224a9e8a6af15b21186758aef12e65b0231757dd3bdee0"
 [package.metadata.piston.testflight]
 app_id = "6746295142"
 version = "1.0.1"
-build_number = "36"
-state = "uploaded"
+build_number = "41"
+state = "complete"

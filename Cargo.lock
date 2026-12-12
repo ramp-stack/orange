@@ -74,8 +74,6 @@ dependencies = [
 [[package]]
 name = "air_server"
 version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7bf36ea5b2207e7437dc77def2082a36bd05536a455f5294b3b685ea2103c981"
 dependencies = [
  "air",
  "crossfire",
@@ -532,8 +530,6 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "bardecoder"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "757eeab9757d5ddd88aa1420449f3ce92631339b7f5b3785808da7a148de35d9"
 dependencies = [
  "anyhow",
  "image 0.24.9",
@@ -827,6 +823,7 @@ version = "2.0.0"
 dependencies = [
  "air",
  "air_server",
+ "base64 0.22.1",
  "dyn-clone",
  "futures",
  "image 0.25.10",
@@ -3109,6 +3106,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-av-foundation",
  "objc2-avf-audio",
+ "objc2-contacts 0.3.2",
  "objc2-core-audio",
  "objc2-core-audio-types",
  "objc2-core-foundation",
@@ -3623,6 +3621,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-contacts"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b034b578389f89a85c055eacc8d8b368be5f04a6c1b07f672bf3aec21d0ef621"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-core-audio"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3729,7 +3738,7 @@ checksum = "000cfee34e683244f284252ee206a27953279d370e309649dc3ee317b37e5781"
 dependencies = [
  "block2 0.5.1",
  "objc2 0.5.3",
- "objc2-contacts",
+ "objc2-contacts 0.2.2",
  "objc2-foundation 0.2.2",
 ]
 
@@ -4238,9 +4247,7 @@ dependencies = [
  "prism2",
  "ptsd2",
  "qrcode",
- "serde_json",
  "unicode-segmentation",
- "ureq",
  "uuid",
  "webbrowser",
 ]
@@ -4618,12 +4625,15 @@ dependencies = [
  "chrono",
  "downcast-rs 2.0.2",
  "dyn-clone",
+ "futures",
  "hex",
  "image 0.24.9",
  "include_dir",
  "media2",
  "prism2",
  "serde",
+ "serde_json",
+ "ureq",
  "uuid",
 ]
 

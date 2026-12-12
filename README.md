@@ -86,6 +86,44 @@ supported iOS version is 17.0.
 The legacy `orange/` Xcode project remains for reference. Cargo Piston uses the
 configuration above. Development commands do not upload to TestFlight.
 
+## Profiles and device linking
+
+Orange supports multiple profiles through CHK. **Profiles → Create** offers
+an enumerator with **Private** and **Public**, which create a new AirName.
+**Profiles → Link** opens the scanner to use an account already on another device.
+
+To use the same account on a computer and phone:
+
+1. On the device with the account, open **My Profile** and select **Link to device**
+   beneath the AirName to show the linking QR code.
+2. On the receiving device, open **Profiles → Link** and scan the QR code.
+
+The receiving device shows **Linking profile...** while credentials transfer and
+the profile and message histories load, including saved terms acceptance. Only then
+does it open the linked profile. The source returns to My Profile after the receiver
+saves its credentials. Neither device asks for approval, a matching code, or an extra
+Continue step. Interrupted imports resume loading when the app reopens.
+
+Showing and scanning the QR code are available through the same flows on all
+hardware targets; they are not restricted to desktop or mobile. The code has no
+expiry; going Back cancels an unfinished link, and completed codes cannot be reused.
+
+The QR code does not contain the account credentials, but anyone who scans a valid
+code can link the profile. A single AIR session locks the first confirmed recipient's
+AirName and fresh encryption key. The source encrypts the credentials specifically
+for that receiver and sends them in the same session; there is no separate transfer
+contract or extra approval step. Both devices must use the new `chk-link-v3:` format.
+The receiving device reuses an existing profile with the same AirName instead of
+adding a duplicate, saves the profile before acknowledging completion to the source,
+and switches to it. Both devices use the
+same AirName and load its AIR-backed data; device-local caches and settings are
+not automatically transferred.
+
+This transfers the full identity and does not provide per-device revocation.
+Push registration for additional identities remains unchanged and deferred.
+The linking flow has been source-reviewed but has not yet been runtime-validated
+between devices.
+
 ## Chat notifications
 
 Orange enables notifications for joined chats at startup and newly received chats through
@@ -124,11 +162,12 @@ FFmpeg fork, or separate FFmpeg update command is required.
 
 ## Content checks and moderation
 
-CHK provides the reporting and appeal pages, selected-message evidence handling,
-and optional on-device media filtering. The separate `moderation` crate owns the
-shared contracts, model assets, server and reusable deployment tools. Orange configures its
-app name, moderation authority, stable protocol identifiers, and local cache
-namespace in `src/lib.rs` and `src/moderation_contracts.rs`. Its terms and service
+CHK provides the reporting and appeal pages and optional on-device media
+filtering. The separate `moderation` crate owns the shared contracts, model
+assets, server and reusable deployment tools. Orange configures its app name,
+moderation ID, authority, report email, and local cache
+namespace in `src/lib.rs`. Export `Orange::moderation()` for the shared moderation executable.
+Its terms and service
 deployment configuration remain app-specific. Other CHK apps can opt in with
 their own scope and moderator without inheriting Orange's terms or bans.
 
@@ -175,26 +214,23 @@ text within images. See [the model notice](../moderation/moderation/model-NOTICE
 licenses, resource limits, and accuracy limitations. A copy of that notice is
 embedded in the app's resources.
 
-Reports are explicit private submissions containing the two AirNames, the
-reason the user selects, and optional additional details. Reporting a message
-includes exactly that message or media, shown for review before submission;
-reporting a profile includes no conversation content. The app limits attached
-media to 8 MiB and copies its bytes into the report; it
-never gives the moderation service a conversation channel, membership list,
-media channel, or URL to fetch. Appeals contain the user's explanation, without
-message attachments.
+Reports are explicit private submissions containing the reporter's and subject's
+AirNames, the reason the user selects, and reporter-written details. Reporting
+from a message identifies its sender without copying message text, media,
+attachments, or message metadata into the report. Profile reports and appeals
+also contain no conversation content. Orange never gives the moderation service
+a conversation channel, membership list, room access, media channel, or URL to
+fetch. Normal on-device filtering is unchanged.
 
-The [moderation service](moderation-service/README.md) receives reports over AIR
-and screens only their submitted evidence using a classifier on the service
-host. That independently deployed classifier still screens for sexual imagery
-and abusive language; the new on-device gore detector does not change the live
-service. Reports of any category remain available for manual review. The service
-does not receive or screen ordinary conversations. It emails the case,
-selected text, and review summary to `ella@orange.me` using Amazon SES. Submitted
-media remains on the service host for authorized manual review. Classifier flags
-are review aids, not ban decisions or proof of the reported sender's authorship.
-The moderator reviews the case and explicitly queues a ban or unban. See the
-service guide for the exact operator commands.
+The [moderation service](../moderation/deploy/orange/OPERATIONS.md) receives reports over AIR
+and emails the case to `ella@orange.me` using Amazon SES. Reports from updated
+builds contain no message content for the server to classify; the moderator
+reviews the reporter's explanation and explicitly queues a ban or unban.
+The existing report schema is unchanged, with an empty evidence vector. Older
+builds can still submit evidence, and previously stored reports are not changed
+or deleted. The service retains its sexual-imagery and abusive-text review for
+those reports; classifier flags are review aids, not automatic ban decisions or
+proof of authorship. See the service guide for the exact operator commands.
 
 Start and verify that service before setting `ORANGE_MODERATOR_AIRNAME` in the
 app's build environment. Use the service's public AirName, never its private key

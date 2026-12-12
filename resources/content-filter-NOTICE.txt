@@ -5,14 +5,17 @@ for or reject a message because of content classification.
 Ordinary messages and media are not uploaded to a moderation service. The app
 uses a sexual-image classifier and a separate gore classifier. They do not detect
 every kind of violence, illegal material, or abuse, classify speech/audio, or
-read text within images. The report-review server’s text filter is English-focused and does not reliably
-understand context; it only receives text explicitly submitted in a report. Classification can produce false positives and false
+read text within images. Classification can produce false positives and false
 negatives; reports and moderation remain needed.
 
-When a user explicitly reports a message and submits it, Orange's moderation
-server applies the sexual-image classifier to that submitted copy only. The new
-gore classifier described below runs in the app; it is not yet deployed to the
-report-review server. Profile reports and appeals contain no message attachments.
+Reports contain the reporter's and subject's AirNames, the selected reason, and
+reporter-written details. Reports from this build do not copy message text,
+media, attachments, or message metadata, and do not grant room access. The server
+has no attached message content to classify. On-device filtering is unchanged.
+Older builds can still submit evidence, and previously stored reports are not
+changed by this update. The server retains its English-focused text filter and
+sexual-image classifier for those reports; they do not reliably understand
+context. The gore classifier described below runs in the app.
 
 Bundled sexual-image model
 --------------------------
