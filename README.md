@@ -18,7 +18,10 @@ The previous `.env` file is no longer read automatically.
 
 ## Frontend setup
 
-Cargo retrieves CHK 2.0.0, Pelican UI 3.0.0, and PTSD 0.2.0 from pinned Git revisions.
+Orange depends on the sibling `pelican-chk` bridge and imports CHK through its
+`pelican_chk::chk` re-export. The bridge depends on local CHK and Pelican UI
+checkouts. The app selects `pelican_chk::PelicanUi` and starts with
+`pelican_chk::Application<Orange>`. CHK no longer has a `pelican_ui` feature.
 Backend dependencies use published Ramp 3.0.4, Maverick 5.0.2, and AIR Notifications 0.2.3.
 This includes native text autocorrection and notification registration recovery. The older
 Ramp 3.0.0 copy in `vendor/ramp2` is not used by this dependency graph.
@@ -30,8 +33,7 @@ cargo check --locked
 cargo install cargo-piston --version 0.5.8 --locked --force
 ```
 
-Keep the committed `Cargo.lock`; no `cargo update` is needed. Clone the other frontend
-repositories only when editing them. Use local Cargo overrides for related development and
+Keep the committed `Cargo.lock`; no `cargo update` is needed. Keep `pelican-chk`, `chk`, and `pelican_ui` as sibling checkouts. Use local Cargo overrides for related development and
 keep those overrides out of release manifests.
 
 In the local `/Users/ellamae/ramp` workspace, the parent `.cargo/config.toml` patches
@@ -196,7 +198,8 @@ stands in for its full clip, which has a separate content fingerprint.
 On iOS and macOS, Orange uses converted Core ML versions of the same classifiers,
 through Maverick's generic native-model interface. Core ML may use the CPU, GPU,
 or Neural Engine as supported by the model and device. Models prepare on a worker
-when moderation is initialized; compiled models are cached between launches.
+when CHK's received-media service first initializes Orange's filter; compiled models
+are cached between launches. The filter is configured independently of reporting and bans.
 Other platforms, or a failed native-model load, use the bundled Tract CPU models.
 The model scores and thresholds retain the same meaning across both backends.
 All distinct animation frames are checked using the same decoder and timestamps

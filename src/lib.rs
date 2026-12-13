@@ -1,15 +1,15 @@
 use air::Id;
-use chk::{App, Assets, RootInfo, ChkTheme, Context,
-    Color, Theme, Invitations};
+use pelican_chk::chk::{self, App, Assets, RootInfo, ChkTheme, Context,
+    Color, Theme, Invitations, ProfileFeature};
 use ramp::prism::air::Name;
 
-ramp::run!(chk::Application<Orange>);
+ramp::run!(pelican_chk::Application<Orange>);
 
 #[derive(Clone, Debug)]
 pub struct Orange;
 
 impl App for Orange {
-    type DesignSystem = chk::PelicanUi;
+    type DesignSystem = pelican_chk::PelicanUi;
     type Invitation = Name;
 
     fn name() -> String {"Orange".into()}
@@ -55,11 +55,8 @@ impl App for Orange {
         ))
     }
 
-    fn messaging(&self, ctx: &mut Context) -> Option<std::rc::Rc<dyn chk::MessagingPolicy>> {
-        let filter = chk::moderation::filtering::LocalFilter::new(&ctx.hardware, "orange.media-review.v1");
-        Some(std::rc::Rc::new(chk::Moderation::new(
-            ctx, Orange::moderation()?, Some(filter),
-        )))
+    fn media_filter(ctx: &Context) -> Option<chk::moderation::filtering::LocalFilter> {
+        Some(chk::moderation::filtering::LocalFilter::new(&ctx.hardware, "orange.media-review.v1"))
     }
 
     fn invitations(&self, _ctx: &mut Context) -> Option<Invitations<Name>> {
@@ -74,7 +71,12 @@ impl App for Orange {
             },
             |ctx, name| {
                 chk::profiles::Profile::from_name(ctx, name);
-                chk::Action::message(&chk::ContactInvitations::default(), name)
+                chk::Action::message(
+                    &chk::ContactInvitations::default(), name, vec![
+                        ProfileFeature::Message, ProfileFeature::Mute,
+                        ProfileFeature::Block, ProfileFeature::Report,
+                    ],
+                )
             },
         ))
     }
@@ -82,10 +84,15 @@ impl App for Orange {
     fn roots(&self, ctx: &mut Context, theme: &Theme,
         invitations: Option<&Invitations<Name>>) -> Vec<RootInfo> {
         let invitations = invitations.expect("Orange configures contact invitations");
+        let features = vec![
+            ProfileFeature::Message, ProfileFeature::Mute, ProfileFeature::Block, ProfileFeature::Report,
+        ];
         vec![
-            RootInfo::messages(ctx, theme, invitations),
-            RootInfo::contacts(ctx, theme, invitations),
-            RootInfo::profile(ctx, theme, invitations, chk::ProfileMode::Multiple),
+            RootInfo::messages(ctx, theme, invitations, features.clone()),
+            RootInfo::contacts(ctx, theme, invitations, features),
+            RootInfo::profile(ctx, theme, invitations, chk::ProfileMode::Multiple {
+                badge: chk::messages::RoomReadState::badge,
+            }),
         ]
     }
 

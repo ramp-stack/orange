@@ -6,7 +6,7 @@ default-run = "orange"
 
 [dependencies]
 ramp = {package = "ramp2", version = "3.0.4"}
-chk = { features = ["pelican_ui", "media-filtering"], version = "2.0.0", git = "https://github.com/ramp-stack/chk", rev = "2da2ba12e6973c17ffa7d8e70dc218d342552fdf"}
+pelican-chk = {path = "../pelican-chk"}
 
 include_dir = "0.7.4"
 air = "4.0.1"
@@ -19,9 +19,6 @@ prism2 = {path = "../prism"}
 ramp2 = {path = "../ramp"}
 ramp-winit = {path = "../winit"}
 wgpu_prism = {path = "../wgpu_prism"}
-
-[patch."https://github.com/ramp-stack/chk"]
-chk = {path = "../chk"}
 
 [patch."https://github.com/ramp-stack/pelican_ui"]
 pelican_ui = {path = "../pelican_ui"}
@@ -94,7 +91,7 @@ minimum_os = "17.0"
 info_plist = "ios/Info.plist"
 entitlements = "ios/Orange.entitlements"
 resources = ["ios/OrangeLaunchScreen.storyboard", "ios/OrangeLaunchWordmark.png"]
-build_number = "41"
+build_number = "42"
 
 [package.metadata.piston.notifications]
 enabled = true
@@ -121,5 +118,5 @@ identity = "023c8a09189d12e0755e224a9e8a6af15b21186758aef12e65b0231757dd3bdee0"
 [package.metadata.piston.testflight]
 app_id = "6746295142"
 version = "1.0.1"
-build_number = "41"
+build_number = "42"
 state = "complete"
