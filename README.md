@@ -128,11 +128,12 @@ between devices.
 
 ## Chat notifications
 
-Orange enables notifications for joined chats at startup and newly received chats through
-its AIR service, independently of the selected tab. Leaving a group disables its notifications,
-and rejoining enables them. Creating a chat enables notifications immediately. Ramp persists
-the notification flag, while Orange reapplies membership-based notification settings at startup;
-the generic instance default remains disabled.
+Orange's messaging root enables notifications for new chat contracts through AIR.
+AIR persists each chat's notification setting; startup does not overwrite saved mutes.
+Muting and unmuting call the contract's notification switch directly, without a separate
+CHK notification service. Profile mute appears only when a direct chat already exists.
+Leaving a group or declining a message request disables that chat's notifications;
+accepting a request enables them.
 
 This update uses fresh AIR instance caches. Existing server history is loaded again, but unsent
 work in the previous instance caches is not recovered. There is no cache migration; the saved

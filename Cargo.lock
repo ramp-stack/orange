@@ -49,11 +49,11 @@ dependencies = [
 [[package]]
 name = "air"
 version = "4.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a650a61f86d58d7d875fdcf59046332214cb88ee8ede673c3f71f87a1e45e45e"
 dependencies = [
  "chacha20-poly1305",
  "chrono",
+ "dyn-clone",
+ "erased-serde",
  "hex",
  "postcard",
  "secp256k1",
@@ -78,6 +78,7 @@ dependencies = [
  "air",
  "crossfire",
  "futures-util",
+ "log",
  "postcard",
  "rusqlite",
  "rustls",
@@ -222,9 +223,9 @@ dependencies = [
 
 [[package]]
 name = "anyhow"
-version = "1.0.104"
+version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "anymap2"
@@ -813,18 +814,10 @@ dependencies = [
  "air",
  "air_server",
  "base64 0.22.1",
- "dyn-clone",
- "image 0.25.10",
- "log",
- "moderation",
- "prism2",
- "ptsd2",
+ "maverick_os",
  "rand 0.8.8",
  "serde",
  "serde_json",
- "tokio",
- "tract-onnx",
- "uuid",
 ]
 
 [[package]]
@@ -2552,9 +2545,9 @@ dependencies = [
 
 [[package]]
 name = "image-webp"
-version = "0.2.4"
+version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
 dependencies = [
  "byteorder-lite",
  "quick-error",
@@ -3269,10 +3262,16 @@ name = "moderation"
 version = "0.1.0"
 dependencies = [
  "air",
+ "image 0.25.10",
  "include_dir",
+ "media2",
+ "prism2",
+ "ptsd2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tokio",
+ "tract-onnx",
 ]
 
 [[package]]
@@ -4202,10 +4201,7 @@ dependencies = [
 name = "orange"
 version = "1.0.1"
 dependencies = [
- "air",
- "include_dir",
  "pelican-chk",
- "ramp2",
 ]
 
 [[package]]
@@ -4308,9 +4304,12 @@ name = "pelican-chk"
 version = "0.1.0"
 dependencies = [
  "chk",
+ "include_dir",
+ "moderation",
  "pelican_ui",
  "prism2",
  "ptsd2",
+ "ramp2",
  "uuid",
 ]
 
@@ -4322,12 +4321,16 @@ dependencies = [
  "image 0.24.9",
  "include_dir",
  "linkify",
+ "maverick_os",
  "media2",
  "prism2",
  "ptsd2",
  "qrcode",
  "rxing",
+ "serde",
+ "serde_json",
  "unicode-segmentation",
+ "ureq",
  "uuid",
  "webbrowser",
 ]
@@ -4606,6 +4609,7 @@ name = "prism2"
 version = "3.1.0"
 dependencies = [
  "air",
+ "air_server",
  "downcast-rs 2.0.2",
  "dyn-clone",
  "erased-serde",
@@ -4613,9 +4617,12 @@ dependencies = [
  "futures",
  "futures-timer",
  "inventory",
+ "log",
  "media2",
  "prism_proc",
  "serde",
+ "serde_json",
+ "tokio",
  "wgpu_prism",
 ]
 
@@ -4709,11 +4716,9 @@ dependencies = [
  "hex",
  "image 0.24.9",
  "include_dir",
- "media2",
+ "maverick_os",
  "prism2",
  "serde",
- "serde_json",
- "ureq",
  "uuid",
 ]
 

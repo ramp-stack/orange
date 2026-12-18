@@ -1,1 +1,1 @@
-ramp::maverick_os::binary!(main);
+pelican_chk::binary!(main);

@@ -5,11 +5,7 @@ edition = "2024"
 default-run = "orange"
 
 [dependencies]
-ramp = {package = "ramp2", version = "3.0.4"}
 pelican-chk = {path = "../pelican-chk"}
-
-include_dir = "0.7.4"
-air = "4.0.1"
 
 # Local branches expose app links through the hardware abstraction.
 [patch.crates-io]
