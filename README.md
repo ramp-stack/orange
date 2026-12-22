@@ -20,8 +20,10 @@ The previous `.env` file is no longer read automatically.
 
 Orange depends on the sibling `pelican-chk` bridge and imports CHK through its
 `pelican_chk::chk` re-export. The bridge depends on local CHK and Pelican UI
-checkouts. The app selects `pelican_chk::PelicanUi` and starts with
-`pelican_chk::Application<Orange>`. CHK no longer has a `pelican_ui` feature.
+checkouts. `Orange` implements `chk::App`, and `pelican_chk::run!(Orange)`
+handles the native entry point, resource embedding, and theme, so Orange does not import or
+return `Drawable`. The initial
+account is public; no visibility argument is required. CHK has no `pelican_ui` feature.
 Backend dependencies use published Ramp 3.0.4, Maverick 5.0.2, and AIR Notifications 0.2.3.
 This includes native text autocorrection and notification registration recovery. The older
 Ramp 3.0.0 copy in `vendor/ramp2` is not used by this dependency graph.
@@ -90,9 +92,31 @@ configuration above. Development commands do not upload to TestFlight.
 
 ## Profiles and device linking
 
-Orange supports multiple profiles through CHK. **Profiles → Create** offers
-an enumerator with **Private** and **Public**, which create a new AirName.
+Orange uses public profiles through CHK, including existing and linked accounts
+and the first profile on a new installation. **Profiles → Create** creates a new
+public AirName immediately,
+without a public/private selector. Profile information is public; conversations
+remain private. Other CHK apps can still choose their own profile visibility.
+
+The profile selector shows each profile's shortened AirName beneath its username.
+Group avatars use the group icon when no photo is set, including group photo inputs
+and groups the current profile has left.
+
+Tapping a sent or received photo or video opens its viewer. Swipe left or right
+to browse available photos and videos in the same conversation. Info opens the
+current message's details; Back returns to the same photo zoom or paused video
+position. Text messages open message details directly.
+
+Deleting a message opens a confirmation page. Cancel returns to message info;
+Delete removes the selected message and closes the confirmation, details and any
+media viewer to restore the existing conversation, including its draft and scroll
+position.
 **Profiles → Link** opens the scanner to use an account already on another device.
+Contact profiles are read-only; only their owner edits the shared information.
+Their header follows the contact's current username. The page refreshes only for
+that contact's public profile or block/mute relationship with the active account.
+Existing identities use the current public-profile contract. Private-profile data
+is not copied into it; any existing public-profile data remains in use.
 
 To use the same account on a computer and phone:
 
@@ -225,6 +249,10 @@ attachments, or message metadata into the report. Profile reports and appeals
 also contain no conversation content. Orange never gives the moderation service
 a conversation channel, membership list, room access, media channel, or URL to
 fetch. Normal on-device filtering is unchanged.
+
+`Orange::moderation()` supplies the shared report configuration, registered by the
+entry point. Moderation initialization resumes saved reports for every account;
+Orange's root builders only describe the tabs and their content.
 
 The [moderation service](../moderation/deploy/orange/OPERATIONS.md) receives reports over AIR
 and emails the case to `ella@orange.me` using Amazon SES. Reports from updated
