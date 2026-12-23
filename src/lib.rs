@@ -95,7 +95,7 @@ impl Orange {
     pub fn contacts_root(ctx: &Context) -> Activity {
         let air = ctx.air();
         Activity::view(
-            Some(Action::open("New contact", "add_user", Orange::new_contact(|ctx, name| {
+            Some(Action::open("New contact", "add_user", Orange::new_contact(ctx, |ctx, name| {
                 Outcome::Open(Orange::contact_profile(ctx, name))
             }))),
             None,
@@ -172,7 +172,7 @@ impl Orange {
                         room.avatar(ctx), if room.is_group() {"group"} else {"profile"},
                         Some(("envelope", Tone::Brand)),
                     ),
-                    Display::text(room.request_text(ctx)),
+                    Display::text(format!("You received a message request from {}", room.request_sender(ctx).0)),
                 ])
             },
         )
@@ -321,7 +321,7 @@ impl Orange {
                 let (name, avatar, visual) = details(ctx);
                 let fallback = match &visual {
                     Visual::Icon(icon) => icon.as_str(),
-                    Visual::Identity(_) => "profile",
+                    Visual::Identity(_) | Visual::Image(_) => "profile",
                 };
                 (format!("{label} {name}"), vec![
                     Display::avatar(avatar, fallback, Some((icon, tone))),
@@ -362,7 +362,7 @@ impl Orange {
             vec![Get::select(
                 "Contacts", profile::Profile::selectable_contacts(ctx, &[]), 1..,
                 vec![Action::open(
-                    "New contact", "add_user", Orange::new_contact(|ctx, name| {
+                    "New contact", "add_user", Orange::new_contact(ctx, |ctx, name| {
                         Outcome::Select(OrangeLinks::contact_item(ctx, name))
                     }),
                 )],
@@ -383,7 +383,7 @@ impl Orange {
             vec![Get::select(
                 "Contacts", profile::Profile::selectable_contacts(ctx, &room.members), 1..,
                 vec![Action::open(
-                    "New contact", "add_user", Orange::new_contact(|ctx, name| {
+                    "New contact", "add_user", Orange::new_contact(ctx, |ctx, name| {
                         Outcome::Select(OrangeLinks::contact_item(ctx, name))
                     }),
                 )],
@@ -528,10 +528,10 @@ impl Orange {
         )
     }
 
-    pub fn new_contact(finish: fn(&Context, Name) -> Outcome) -> Activity {
+    pub fn new_contact(ctx: &Context, finish: fn(&Context, Name) -> Outcome) -> Activity {
         let scan = Activity::collect(
             "Scan QR Code",
-            vec![Get::scan_qr("", Some(OrangeLinks::validator()))],
+            vec![Get::scan_qr("", Some(OrangeLinks::validator(ctx)))],
             Some("Scan an AirName QR code.".into()),
             move |ctx, values| {
                 let target = OrangeLinks::resolve(ctx, values)?;
@@ -543,7 +543,7 @@ impl Orange {
             "New contact",
             vec![Get::string(
                 "AirName", true, vec![Action::Paste, Action::open("Scan QR Code", "qr_code", scan)],
-                Some(OrangeLinks::validator()),
+                Some(OrangeLinks::validator(ctx)),
             )],
             None,
             move |ctx, values| {
@@ -754,11 +754,13 @@ impl OrangeLinks {
         trimmed.parse().ok()
     }
 
-    pub fn validator() -> ValidateFn {
-        Rc::new(|value| {
+    pub fn validator(ctx: &Context) -> ValidateFn {
+        let ctx = ctx.clone();
+        Rc::new(move |value| {
             let Value::String(input) = value else {return Err(String::new());};
-            OrangeLinks::parse(input).map(|_| ())
-                .ok_or_else(|| "Enter a valid AirName or contact link.".into())
+            let name = OrangeLinks::parse(input)
+                .ok_or_else(|| "Enter a valid AirName or contact link.".to_string())?;
+            profile::Profile::validate_contact(&ctx, name).map(|_| ())
         })
     }
 
