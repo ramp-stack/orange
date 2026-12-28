@@ -158,6 +158,8 @@ Muting and unmuting call the contract's notification switch directly, without a 
 CHK notification service. Profile mute appears only when a direct chat already exists.
 Leaving a group or declining a message request disables that chat's notifications;
 accepting a request enables them.
+Tapping Message on a contact's profile accepts any pending or previously declined
+request and opens the existing conversation directly.
 
 This update uses fresh AIR instance caches. Existing server history is loaded again, but unsent
 work in the previous instance caches is not recovered. There is no cache migration; the saved

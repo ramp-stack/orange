@@ -78,17 +78,20 @@ impl Orange {
         Activity::view(
             Some(Action::run("New message", |ctx| Ok(Outcome::Open(Orange::new_message(ctx))))),
             None,
-            Some(("search", Action::run("Search", |ctx| Ok(Outcome::Open(Orange::search_messages(ctx)))), false)),
             Some(vec![
-                (air.instances::<messages::ChatRoom>().boxed(), None),
-                (air.instances::<media::Media>().boxed(), None),
-                (air.instances::<profile::PublicProfile>().boxed(), None),
-                (air.instances::<messages::Mute>().boxed(), None),
+                air.instances::<messages::ChatRoom>().watch_all(),
+                air.instances::<media::Media>().watch_all(),
+                air.instances::<profile::PublicProfile>().watch_all(),
+                air.instances::<messages::Mute>().watch_all(),
             ]),
-            |ctx| ("Messages".into(), vec![Display::list(
-                messages::ChatRoom::list_recent_messages(ctx, Orange::chat_room),
-                Some("No messages yet.\nGet started by messaging a friend.".into()),
-            )]),
+            |ctx| (
+                "Messages".into(),
+                Some(("search".into(), Action::run("Search", |ctx| Ok(Outcome::Open(Orange::search_messages(ctx)))), false)),
+                vec![Display::list(
+                    messages::ChatRoom::list_recent_messages(ctx, Orange::chat_room),
+                    Some("No messages yet.\nGet started by messaging a friend.".into()),
+                )],
+            ),
         )
     }
 
@@ -99,15 +102,18 @@ impl Orange {
                 Outcome::Open(Orange::contact_profile(ctx, name))
             }))),
             None,
-            Some(("search", Action::run("Search", |ctx| Ok(Outcome::Open(Orange::search_contacts(ctx)))), false)),
             Some(vec![
-                (air.instances::<profile::PublicProfile>().boxed(), None),
-                (air.instances::<profile::Block>().boxed(), None),
+                air.instances::<profile::PublicProfile>().watch_all(),
+                air.instances::<profile::Block>().watch_all(),
             ]),
-            |ctx| ("Contacts".into(), vec![Display::list(
-                messages::ChatRoom::list_contacts(ctx, Orange::contact_profile),
-                Some("No contacts yet.\nGet started by adding a friend.".into()),
-            )]),
+            |ctx| (
+                "Contacts".into(),
+                Some(("search".into(), Action::run("Search", |ctx| Ok(Outcome::Open(Orange::search_contacts(ctx)))), false)),
+                vec![Display::list(
+                    messages::ChatRoom::list_contacts(ctx, Orange::contact_profile),
+                    Some("No contacts yet.\nGet started by adding a friend.".into()),
+                )],
+            ),
         )
     }
 
@@ -115,17 +121,22 @@ impl Orange {
         let air = ctx.air();
         Activity::view_and_edit(
             "My Profile",
-            Some((
-                "accounts",
-                Action::run("Profiles", |ctx| Ok(Outcome::Open(Orange::profiles_picker(ctx)))),
-                ctx.accounts.has_other_unread(ctx),
-            )),
-            Some(vec![air.instances::<profile::PublicProfile>().boxed()]),
+            Some(vec![match ctx.accounts.visibility() {
+                profile::ProfileVisibility::Public => air.instances::<profile::PublicProfile>()
+                    .watch_instances(vec![profile::PublicProfile::own(&air).id()]),
+                profile::ProfileVisibility::Private => air.instances::<profile::Profile>()
+                    .watch_instances(vec![profile::Profile::open(&air, air.me()).id()]),
+            }]),
             |ctx| {
                 let profile = profile::Profile::me(ctx);
                 let invite_url = OrangeLinks::url(profile.name);
                 let airname = profile.name.to_string();
-                vec![
+                let utility = Some((
+                    "accounts".into(),
+                    Action::run("Profiles", |ctx| Ok(Outcome::Open(Orange::profiles_picker(ctx)))),
+                    ctx.accounts.has_other_unread(ctx),
+                ));
+                (utility, vec![
                     Item::Edit(Get::avatar("Avatar", "profile", Some("avatars")), profile.avatar_image().into()),
                     Item::Edit(Get::string("Username", true, Vec::new(), None), profile.username.into()),
                     Item::Edit(Get::string("About me", false, Vec::new(), None), profile.about.into()),
@@ -135,7 +146,7 @@ impl Orange {
                         ("send", Action::share_text(invite_url)),
                         ("link", Action::run("Link to device", |ctx| Ok(Outcome::Open(Orange::link_to_device(ctx))))),
                     ])),
-                ]
+                ])
             },
             |ctx, values| {
                 let me = ctx.air().me();
@@ -155,24 +166,32 @@ impl Orange {
                 let room = messages::ChatRoom::get(ctx, room_id);
                 room.respond(ctx, false);
                 let (sender, visual) = room.request_sender(ctx);
+                let kind = if room.is_group() {"group message"} else {"message"};
                 Ok(Outcome::confirmation(
-                    "Request declined", format!("Declined message request from {sender}."),
+                    "Request declined", format!("Declined {kind} request from {sender}."),
                     visual, "cancel", Tone::Danger,
                 ))
             })),
-            None,
             Some(vec![
-                (air.instances::<messages::ChatRoom>().boxed(), None),
-                (air.instances::<profile::PublicProfile>().boxed(), None),
+                air.instances::<messages::ChatRoom>().watch_instances(vec![room_id]),
+                air.instances::<profile::PublicProfile>().watch_all(),
             ]),
             move |ctx| {
                 let room = messages::ChatRoom::get(ctx, room_id);
-                ("Message request".into(), vec![
+                let sender = room.request_sender(ctx).0;
+                let text = match &room.group {
+                    Some(group) => match group.name.trim() {
+                        "" | "Group message" => format!("You received a group request from {sender}"),
+                        name => format!("You received a group request to join \"{name}\" from {sender}"),
+                    },
+                    None => format!("You received a message request from {sender}"),
+                };
+                ("Message request".into(), None, vec![
                     Display::avatar(
                         room.avatar(ctx), if room.is_group() {"group"} else {"profile"},
                         Some(("envelope", Tone::Brand)),
                     ),
-                    Display::text(format!("You received a message request from {}", room.request_sender(ctx).0)),
+                    Display::text(text),
                 ])
             },
         )
@@ -184,22 +203,26 @@ impl Orange {
         room.mark_read(ctx);
         Activity::view_and_input(
             room.title(ctx),
-            Some(("info", Action::run("Info", move |ctx| {
-                let room = messages::ChatRoom::get(ctx, room_id);
-                Ok(Outcome::Open(if room.is_group() {Orange::chat_info(ctx, room_id)} else {
-                    let me = ctx.air().me();
-                    Orange::contact_profile(ctx, room.members.iter().copied()
-                        .find(|&member| member != me).unwrap_or(me))
-                }))
-            }), false)),
-            vec![Display::messages(room_id, None, Some(Rc::new(move |ctx, msg| {
-                let pops = match &msg.body {
-                    messages::MessageContent::Media(id) if ctx.air().instances::<media::Media>().list()
-                        .get(id).is_some_and(|media| matches!(media.pending().bytes()[0], 1 | 2)) => 3,
-                    _ => 2,
-                };
-                Action::open("Message", "info", Orange::message_details(ctx, room_id, msg, pops))
-            })))],
+            move |_| (
+                Some(("info".into(), Action::run("Info", move |ctx| {
+                    let room = messages::ChatRoom::get(ctx, room_id);
+                    Ok(Outcome::Open(if room.is_group() {Orange::chat_info(ctx, room_id)} else {
+                        let me = ctx.air().me();
+                        Orange::contact_profile(ctx, room.members.iter().copied()
+                            .find(|&member| member != me).unwrap_or(me))
+                    }))
+                }), false)),
+                vec![Display::messages(
+                    room_id, MessageType::Chat, None, Some("No messages yet.".into()), Some(Rc::new(move |ctx, msg| {
+                        let pops = match &msg.body {
+                            messages::MessageContent::Media(id) if ctx.air().instances::<media::Media>().list()
+                                .get(id).is_some_and(|media| matches!(media.pending().bytes()[0], 1 | 2)) => 3,
+                            _ => 2,
+                        };
+                        Action::open("Message", "info", Orange::message_details(ctx, room_id, msg, pops))
+                    })),
+                )],
+            ),
             "Message",
             vec![Action::PickImage, Action::TakePhoto, Action::PickVideo, Action::PickGif],
             move |ctx, value| room.send_message(ctx, value),
@@ -209,18 +232,18 @@ impl Orange {
     pub fn message_details(ctx: &Context, room_id: Id, message: messages::Message, pops: usize) -> Activity {
         let message_id = message.id;
         let air = ctx.air();
-        let mut instances: Vec<InstanceSource> = vec![
-            (air.instances::<messages::ChatRoom>().boxed(), None),
-            (air.instances::<profile::PublicProfile>().boxed(), None),
+        let mut instances: Vec<(Box<dyn DynInstances>, Option<InstanceSnapshotFn>)> = vec![
+            air.instances::<messages::ChatRoom>().watch_instances(vec![room_id]),
+            air.instances::<profile::PublicProfile>().watch(move |profile| profile.name == message.author),
         ];
         if let messages::MessageContent::Media(id) = message.body {
             instances.push((air.instances::<media::Media>().boxed(), Some(Rc::new(move |instance| {
                 (instance.id() == id).then(|| Id::hash(&instance.confirmed().is_some()))
             }))));
         }
-        Activity::view(None, None, None, Some(instances), move |ctx| {
-            ("Message info".into(), vec![
-                Display::messages(room_id, Some(vec![message_id]), None),
+        Activity::view(None, None, Some(instances), move |ctx| {
+            ("Message info".into(), None, vec![
+                Display::messages(room_id, MessageType::Chat, Some(vec![message_id]), None, None),
                 Display::table("Info", messages::ChatRoom::get(ctx, room_id).message_info(ctx, &message), vec![
                     ("delete", Action::open("Delete", "delete", Activity::view(
                         Some(Action::run("Delete", move |ctx| {
@@ -228,8 +251,8 @@ impl Orange {
                                 .send(messages::ChatRoomAction::DeleteMessage(message_id));
                             Ok(Outcome::Back(pops))
                         })),
-                        Some(Action::Cancel), None, None,
-                        |_| ("Delete message".into(), vec![
+                        Some(Action::Cancel), None,
+                        |_| ("Delete message".into(), None, vec![
                             Display::avatar(None, "delete", None),
                             Display::text("Are you sure you want to delete this message?"),
                         ]),
@@ -246,15 +269,14 @@ impl Orange {
         let air = ctx.air();
         Activity::view_and_edit(
             "Group info",
-            None,
             Some(vec![
-                air.instances::<messages::ChatRoom>().boxed(),
-                air.instances::<profile::PublicProfile>().boxed(),
+                air.instances::<messages::ChatRoom>().watch_instances(vec![room_id]),
+                air.instances::<profile::PublicProfile>().watch_all(),
             ]),
             move |ctx| {
                 let room = messages::ChatRoom::get(ctx, room_id);
                 if !room.members.contains(&ctx.air().me()) {
-                    return vec![
+                    return (None, vec![
                         Item::Display(Display::avatar(room.avatar(ctx), "group", None)),
                         Item::Display(Display::data_list(
                             room.title(ctx),
@@ -262,14 +284,14 @@ impl Orange {
                             room.list_members(ctx, Orange::contact_profile),
                             vec![],
                         )),
-                    ];
+                    ]);
                 }
                 let muted = room.is_muted(ctx);
                 let (mute_title, mute_icon) = match muted {
                     true => ("Unmute group", "unmute"),
                     false => ("Mute group", "mute"),
                 };
-                vec![
+                (None, vec![
                     Item::Edit(Get::avatar("Group photo", "group", None), room.avatar(ctx).into()),
                     Item::Display(Display::actions(vec![
                         (mute_icon, Action::open(mute_title, mute_icon, Orange::mute(ctx, muted, move |ctx| {
@@ -285,7 +307,7 @@ impl Orange {
                         room.list_members(ctx, Orange::contact_profile),
                         vec![("add", Action::open("Add Members", "add", Orange::add_members(ctx, room_id)))],
                     )),
-                ]
+                ])
             },
             move |ctx, values| {
                 if messages::ChatRoom::get(ctx, room_id).members.contains(&ctx.air().me()) {
@@ -316,14 +338,13 @@ impl Orange {
             })),
             Some(Action::Cancel),
             None,
-            None,
             move |ctx| {
                 let (name, avatar, visual) = details(ctx);
                 let fallback = match &visual {
                     Visual::Icon(icon) => icon.as_str(),
                     Visual::Identity(_) | Visual::Image(_) => "profile",
                 };
-                (format!("{label} {name}"), vec![
+                (format!("{label} {name}"), None, vec![
                     Display::avatar(avatar, fallback, Some((icon, tone))),
                     Display::text(format!("Are you sure you want to {icon} {name}?")),
                 ])
@@ -344,11 +365,10 @@ impl Orange {
             })),
             Some(Action::Cancel),
             None,
-            None,
             move |ctx| {
                 let room = messages::ChatRoom::get(ctx, room_id);
                 let (name, avatar) = (room.title(ctx), room.avatar(ctx));
-                ("Leave group".into(), vec![
+                ("Leave group".into(), None, vec![
                     Display::avatar(avatar, "group", Some(("leave", Tone::Danger))),
                     Display::text(format!("Are you sure you want to leave {name}?")),
                 ])
@@ -370,7 +390,7 @@ impl Orange {
             None,
             move |ctx, values| {
                 let recipients = profile::Profile::selected(ctx, values[0].select());
-                let room = messages::ChatRoom::start(ctx, recipients);
+                let room = messages::ChatRoom::start(ctx, recipients)?;
                 Ok(Outcome::Open(Orange::chat_room(ctx, room.id)))
             },
         )
@@ -390,7 +410,7 @@ impl Orange {
             )],
             None,
             move |ctx, values| {
-                room.add_members(ctx, profile::Profile::selected(ctx, values[0].select()));
+                room.add_members(ctx, profile::Profile::selected(ctx, values[0].select()))?;
                 Ok(Outcome::None)
             },
         )
@@ -425,7 +445,6 @@ impl Orange {
         Activity::view(
             None,
             None,
-            None,
             Some(vec![
                 air.instances::<profile::PublicProfile>().watch(move |profile| {
                     profile.name == target
@@ -442,7 +461,8 @@ impl Orange {
                 let profile = profile::Profile::get(ctx, target);
                 let actions = vec![
                     ("messages", Action::run("Message", move |ctx| {
-                        let room = messages::ChatRoom::start(ctx, vec![target]);
+                        let room = messages::ChatRoom::start(ctx, vec![target])?;
+                        if !room.is_accepted(ctx) {room.respond(ctx, true);}
                         Ok(Outcome::Open(Orange::chat_room(ctx, room.id)))
                     })),
                     {
@@ -473,7 +493,7 @@ impl Orange {
                         ("report", Action::open("Report user", "report", Orange::report_user(ctx, target))),
                     ]),
                 ];
-                (profile.username, content)
+                (profile.username, None, content)
             },
         )
     }
@@ -490,12 +510,11 @@ impl Orange {
             })),
             Some(Action::Cancel),
             None,
-            None,
             move |ctx| {
                 let profile = profile::Profile::get(ctx, target);
                 let avatar = profile.avatar_image();
                 let name = profile.username;
-                (format!("Block {name}"), vec![
+                (format!("Block {name}"), None, vec![
                     Display::avatar(avatar, "profile", Some(("block", Tone::Danger))),
                     Display::text(format!("Are you sure you want to block {name}?")),
                 ])
@@ -515,12 +534,11 @@ impl Orange {
             })),
             Some(Action::Cancel),
             None,
-            None,
             move |ctx| {
                 let profile = profile::Profile::get(ctx, target);
                 let avatar = profile.avatar_image();
                 let name = profile.username;
-                (format!("Unblock {name}"), vec![
+                (format!("Unblock {name}"), None, vec![
                     Display::avatar(avatar, "profile", Some(("unblock", Tone::Success))),
                     Display::text(format!("Are you sure you want to unblock {name}?")),
                 ])
@@ -556,15 +574,15 @@ impl Orange {
 
     pub fn link_to_device(ctx: &Context) -> Activity {
         let code = link::DeviceLink::offer(ctx, Orange::name());
-        Activity::view(None, None, None, None, move |_| ("Link to device".into(), vec![
+        Activity::view(None, None, None, move |_| ("Link to device".into(), None, vec![
             Display::qr_code(code.clone(), "Scan to link your profile."),
         ]))
     }
 
     pub fn share_qr(target: Name) -> Activity {
         Activity::view(
-            None, None, None, None,
-            move |_| ("Share AirName".into(), vec![
+            None, None, None,
+            move |_| ("Share AirName".into(), None, vec![
                 Display::qr_code(target.to_string(), "Scan to share this AirName."),
             ]),
         )
@@ -574,8 +592,13 @@ impl Orange {
         let instances = ctx.accounts.profiles().iter().flat_map(|account| {
             let air = ctx.air_for(account);
             [
-                (air.instances::<profile::PublicProfile>().boxed(), None),
-                (air.instances::<messages::ChatRoom>().boxed(), None),
+                match account.visibility {
+                    profile::ProfileVisibility::Public => air.instances::<profile::PublicProfile>()
+                        .watch_instances(vec![profile::PublicProfile::own(&air).id()]),
+                    profile::ProfileVisibility::Private => air.instances::<profile::Profile>()
+                        .watch_instances(vec![profile::Profile::open(&air, air.me()).id()]),
+                },
+                air.instances::<messages::ChatRoom>().watch_all(),
             ]
         }).collect();
         Activity::view(
@@ -584,7 +607,6 @@ impl Orange {
                 Ok(Outcome::None)
             })),
             Some(Action::open("Link", "link", Orange::scan_device_link())),
-            None,
             Some(instances),
             |ctx| {
                 let items = ctx.accounts.profile_items(ctx).into_iter().enumerate().map(|(index, mut item)| {
@@ -599,7 +621,7 @@ impl Orange {
                     }
                     item
                 }).collect();
-                ("Profiles".into(), vec![Display::list(items, None)])
+                ("Profiles".into(), None, vec![Display::list(items, None)])
             },
         )
     }
@@ -612,14 +634,13 @@ impl Orange {
             })),
             Some(Action::Cancel),
             None,
-            None,
             move |ctx| {
                 let profiles = ctx.accounts.profiles();
-                let Some(account) = profiles.get(index) else {return ("Switch profile".into(), vec![]);};
+                let Some(account) = profiles.get(index) else {return ("Switch profile".into(), None, vec![]);};
                 let air = ctx.air_for(account);
                 profile::PublicProfile::own(&air);
                 let target = profile::Profile::for_air(&air, air.me());
-                ("Switch profile".into(), vec![
+                ("Switch profile".into(), None, vec![
                     Display::avatar(target.avatar_image(), "profile", Some(("change_user", Tone::Success))),
                     Display::text(format!("Switch to {}", target.username)),
                 ])
@@ -636,8 +657,8 @@ impl Orange {
                 let Value::String(code) = &values[0] else {return Err("Scan a valid Link to device QR code.".into());};
                 link::DeviceLink::receive(ctx, code, Orange::name())?;
                 Ok(Outcome::Open(Activity::view(
-                    None, None, None, None,
-                    |_| ("Link to device".into(), vec![Display::text("Linking profile...")]),
+                    None, None, None,
+                    |_| ("Link to device".into(), None, vec![Display::text("Linking profile...")]),
                 )))
             },
         )
@@ -684,8 +705,7 @@ impl Orange {
             None,
             None,
             None,
-            None,
-            move |_| ("Messaging ban".into(), vec![
+            move |_| ("Messaging ban".into(), None, vec![
                 Display::text("You have been banned"),
                 Display::data("Reason", reason.clone(), Vec::new()),
                 Display::text("You can still use Orange, but you can’t send messages."),
@@ -728,8 +748,7 @@ impl Orange {
             })),
             None,
             None,
-            None,
-            move |_| ("Terms of Use".into(), content.clone()),
+            move |_| ("Terms of Use".into(), None, content.clone()),
         )
     }
 }

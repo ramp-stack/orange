@@ -829,6 +829,7 @@ dependencies = [
  "air",
  "air_live",
  "base64 0.22.1",
+ "futures",
  "maverick_os",
  "rand 0.8.8",
  "serde",
