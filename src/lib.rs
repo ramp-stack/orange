@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 pelican_chk::run!(Orange, |ctx| ctx.set_resource(Orange::moderation()));
 
+#[derive(Default)]
 pub struct Orange;
 
 impl App for Orange {
@@ -13,7 +14,7 @@ impl App for Orange {
 
     fn appearance() -> Appearance {Appearance::Dark(Color::from_hex("#eb343a", 255))}
 
-    fn roots(ctx: &Context) -> Vec<Root> {
+    fn roots(&self, ctx: &Context) -> Vec<Root> {
         vec![
             Root::general(
                 "Messages", "messages",
@@ -80,13 +81,14 @@ impl Orange {
             None,
             Some(vec![
                 air.instances::<messages::ChatRoom>().watch_all(),
+                air.instances::<messages::RoomMessageIds>().watch_all(),
                 air.instances::<media::Media>().watch_all(),
                 air.instances::<profile::PublicProfile>().watch_all(),
                 air.instances::<messages::Mute>().watch_all(),
             ]),
             |ctx| (
                 "Messages".into(),
-                Some(("search".into(), Action::run("Search", |ctx| Ok(Outcome::Open(Orange::search_messages(ctx)))), false)),
+                Some(("search".into(), Action::open("Search", "search", Orange::search_messages()), false)),
                 vec![Display::list(
                     messages::ChatRoom::list_recent_messages(ctx, Orange::chat_room),
                     Some("No messages yet.\nGet started by messaging a friend.".into()),
@@ -245,18 +247,7 @@ impl Orange {
             ("Message info".into(), None, vec![
                 Display::messages(room_id, MessageType::Chat, Some(vec![message_id]), None, None),
                 Display::table("Info", messages::ChatRoom::get(ctx, room_id).message_info(ctx, &message), vec![
-                    ("delete", Action::open("Delete", "delete", Activity::view(
-                        Some(Action::run("Delete", move |ctx| {
-                            messages::ChatRoom::get(ctx, room_id).instance(ctx)
-                                .send(messages::ChatRoomAction::DeleteMessage(message_id));
-                            Ok(Outcome::Back(pops))
-                        })),
-                        Some(Action::Cancel), None,
-                        |_| ("Delete message".into(), None, vec![
-                            Display::avatar(None, "delete", None),
-                            Display::text("Are you sure you want to delete this message?"),
-                        ]),
-                    ))),
+                    ("delete", messages::ChatRoom::delete_action(room_id, message_id, pops)),
                     ("copy", Action::copy_text(message.text())),
                     ("profile", Action::open("View profile", "profile", Orange::contact_profile(ctx, message.author))),
                     ("report", Action::open("Report", "report", Orange::report_user(ctx, message.author))),
@@ -327,9 +318,14 @@ impl Orange {
             true => ("Unmute", "unmute", "unmuted", Tone::Success),
             false => ("Mute", "mute", "muted", Tone::Danger),
         };
-        let (name, _, visual) = details(ctx);
+        let (name, avatar, visual) = details(ctx);
         let done = Outcome::confirmation(
-            format!("{name} {completed}"), format!("{name} has been {completed}."), visual, icon, tone,
+            format!("{name} {completed}"), format!("{name} has been {completed}."),
+            match (avatar, visual) {
+                (Some(image), Visual::Icon(_)) => Visual::Image(image),
+                (_, visual) => visual,
+            },
+            icon, tone,
         );
         Activity::view(
             Some(Action::run(label, move |ctx| {
@@ -356,7 +352,9 @@ impl Orange {
         let room = messages::ChatRoom::get(ctx, room_id);
         let name = room.title(ctx);
         let left = Outcome::confirmation(
-            format!("{name} left"), format!("You left the group {name}."), Visual::Icon("group".into()), "leave", Tone::Danger,
+            format!("{name} left"), format!("You left the group {name}."),
+            room.avatar(ctx).map(Visual::Image).unwrap_or_else(|| Visual::Icon("group".into())),
+            "leave", Tone::Danger,
         );
         Activity::view(
             Some(Action::run("Leave", move |ctx| {
@@ -416,13 +414,12 @@ impl Orange {
         )
     }
 
-    pub fn search_messages(ctx: &Context) -> Activity {
-        Activity::search(
-            "Messages",
-            "Search",
-            messages::ChatRoom::search_items(ctx, Orange::chat_room),
-            None,
-        )
+    pub fn search_messages() -> Activity {
+        Activity::search_with("Messages", "Search", |ctx, query| {
+            vec![Display::search_list(
+                query, messages::ChatRoom::search_items(ctx, Orange::chat_room), None,
+            )]
+        })
     }
 
     pub fn search_contacts(ctx: &Context) -> Activity {
@@ -599,6 +596,7 @@ impl Orange {
                         .watch_instances(vec![profile::Profile::open(&air, air.me()).id()]),
                 },
                 air.instances::<messages::ChatRoom>().watch_all(),
+                air.instances::<messages::RoomMessageIds>().watch_all(),
             ]
         }).collect();
         Activity::view(
