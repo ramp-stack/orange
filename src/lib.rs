@@ -234,7 +234,7 @@ impl Orange {
     pub fn message_details(ctx: &Context, room_id: Id, message: messages::Message, pops: usize) -> Activity {
         let message_id = message.id;
         let air = ctx.air();
-        let mut instances: Vec<(Box<dyn DynInstances>, Option<InstanceSnapshotFn>)> = vec![
+        let mut instances: Vec<InstanceWatch> = vec![
             air.instances::<messages::ChatRoom>().watch_instances(vec![room_id]),
             air.instances::<profile::PublicProfile>().watch(move |profile| profile.name == message.author),
         ];
@@ -607,11 +607,9 @@ impl Orange {
             Some(Action::open("Link", "link", Orange::scan_device_link())),
             Some(instances),
             |ctx| {
-                let items = ctx.accounts.profile_items(ctx).into_iter().enumerate().map(|(index, mut item)| {
-                    item.subtitle = match &item.visual {
-                        Some(Visual::Identity(name)) => Some(profile::Profile::short_name(*name)),
-                        _ => None,
-                    };
+                let profiles = ctx.accounts.profile_items(ctx).into_iter().zip(ctx.accounts.profiles());
+                let items = profiles.enumerate().map(|(index, (mut item, account))| {
+                    item.subtitle = Some(profile::Profile::short_name(ctx.air_for(&account).me()));
                     if item.action.is_some() {
                         item.action = Some(Action::open(
                             "Switch profile", "profile", Orange::switch_profile(ctx, index),
@@ -652,7 +650,7 @@ impl Orange {
             vec![Get::scan_qr("", None)],
             Some("Scan the Link to device code shown in My Profile on your other device.".into()),
             |ctx, values| {
-                let Value::String(code) = &values[0] else {return Err("Scan a valid Link to device QR code.".into());};
+                let Value::Text(code) = &values[0] else {return Err("Scan a valid Link to device QR code.".into());};
                 link::DeviceLink::receive(ctx, code, Orange::name())?;
                 Ok(Outcome::Open(Activity::view(
                     None, None, None,
@@ -670,7 +668,7 @@ impl Orange {
                 Get::choice("Why are you reporting this?", ModerationConfig::reasons()
                     .into_iter().map(|reason| (reason, "")).collect()),
                 Get::string("Details (optional)", false, Vec::new(), Some(Rc::new(|value| {
-                    if let Value::String(details) = value && details.trim().chars().count() > 8000 {
+                    if let Value::Text(details) = value && details.trim().chars().count() > 8000 {
                         return Err("Keep details to 8,000 characters or fewer.".into());
                     }
                     Ok(())
@@ -681,15 +679,15 @@ impl Orange {
                  to the Orange moderation team.".into(),
             ),
             move |ctx, values| {
-                if let Value::String(details) = &values[1] {
+                if let Value::Text(details) = &values[1] {
                     Orange::moderation().submit(
                         &ctx.air(), owner, subject, ReportKind::User,
                         ModerationConfig::reasons()[values[0].choice()], details,
                     )?;
                     return Ok(Outcome::confirmation(
                         "Report submitted",
-                        "Your report will be delivered to the Orange moderation team when connected.",
-                        Visual::Identity(subject), "check", Tone::Success,
+                        "Your report has been submitted to the Orange moderation team.",
+                        Visual::Identity(subject), "report", Tone::Success,
                     ));
                 }
                 Ok(Outcome::None)
@@ -774,7 +772,7 @@ impl OrangeLinks {
     pub fn validator(ctx: &Context) -> ValidateFn {
         let ctx = ctx.clone();
         Rc::new(move |value| {
-            let Value::String(input) = value else {return Err(String::new());};
+            let Value::Text(input) = value else {return Err(String::new());};
             let name = OrangeLinks::parse(input)
                 .ok_or_else(|| "Enter a valid AirName or contact link.".to_string())?;
             profile::Profile::validate_contact(&ctx, name).map(|_| ())
@@ -782,7 +780,7 @@ impl OrangeLinks {
     }
 
     pub fn resolve(ctx: &Context, values: &[Value]) -> Result<Name, String> {
-        let Some(Value::String(input)) = values.first() else {
+        let Some(Value::Text(input)) = values.first() else {
             return Err("Enter a valid AirName or contact link.".into());
         };
         let name = OrangeLinks::parse(input)
