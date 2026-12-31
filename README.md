@@ -38,6 +38,19 @@ cargo install cargo-piston --version 0.5.8 --locked --force
 Keep the committed `Cargo.lock`; no `cargo update` is needed. Keep `pelican-chk`, `chk`, and `pelican_ui` as sibling checkouts. Use local Cargo overrides for related development and
 keep those overrides out of release manifests.
 
+The reviewed sibling revisions for the native text, list alignment, wrapped-message
+bubble, and moderation fixes are:
+
+| Sibling | Revision |
+| --- | --- |
+| `ramp` | `547b905d60eddb746a3aa0b3ea6e2745565c0f06` |
+| `pelican_ui` | `b8c36213d812ca3acfd498efe2284786b93fb32a` |
+| `moderation` | `d8130c46dc5c11552faba166750f101de3a2ed77` |
+
+Use those revisions in the corresponding local sibling checkouts. The updated lockfile
+selects tract 0.22.3; confirm the build uses the pinned sibling versions rather than
+unreviewed branch heads.
+
 In the local `/Users/ellamae/ramp` workspace, the parent `.cargo/config.toml` patches
 CHK, Pelican UI, and PTSD to their sibling checkouts. This preserves local UI edits
 while using the published backend fixes. Run Cargo from inside this workspace; local
